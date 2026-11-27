@@ -55,6 +55,19 @@ On the GPU, step 3 runs for all windows of a chunk in parallel. Host-to-device c
 | `benchmark.py` | CPU vs GPU timing and result verification |
 
 
+Launch the dashboard:
+
+bash
+python -m geneweaver.tui data/mock_genome.fa GACGCATAAAGATGAGACGC --backend gpu
+
+Useful options:
+
+Option	Default	Meaning
+--guide	GACGCATAAAGATGAGACGC	20-bp guide sequence
+--max-mismatches	4	Maximum mismatches allowed in the guide region
+--chunk-size	1,000,000	Bases per chunk (also sets GPU buffer size)
+--mode / --backend	both / gpu	cpu, gpu, or both (benchmark only)
+
 
 
 ## Benchmarks
