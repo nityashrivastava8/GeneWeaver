@@ -1,0 +1,19 @@
+{
+  "vram_total_mb": 15637.1,
+  "vram_free_start_mb": 15527.1,
+  "stress_requested_chunk": 15637086208,
+  "stress_granted_chunk": 3814670336,
+  "status": "PASS",
+  "error": null,
+  "chunk_size_used": 8000000,
+  "vram_used_by_pipeline_mb": 18.9,
+  "vram_min_free_mb": 15508.2,
+  "vram_growth_during_run_mb": 0.0,
+  "vram_flat": true,
+  "bp_processed": 1000000000,
+  "chunks": 141,
+  "hits": 26,
+  "seconds": 3.92,
+  "throughput_mbp_s": 255.1,
+  "host_peak_rss_mb": 468.6
+}

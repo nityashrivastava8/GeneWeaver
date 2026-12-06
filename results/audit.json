@@ -1,0 +1,25 @@
+{
+  "target_speedup": 100.0,
+  "outputs_match": true,
+  "cpu_sample": {
+    "bp": 5000000,
+    "align_seconds": 0.7559726810000029,
+    "mbp_per_sec": 6.613995618712022
+  },
+  "gpu_sample": {
+    "bp": 5000000,
+    "align_seconds": 0.005464344999978721
+  },
+  "gpu_full": {
+    "bp": 200000000,
+    "align_seconds": 0.21985869899998534,
+    "total_seconds": 1.717004203999977,
+    "mbp_per_sec": 909.6751727800106,
+    "chunk_size": 4000000,
+    "hits": 2003
+  },
+  "estimated_cpu_full_seconds": 30.238907240000113,
+  "speedup_same_sample": 138.34644060778498,
+  "speedup_full_genome_throughput": 137.5379158411291,
+  "passed": true
+}
