@@ -10,10 +10,10 @@
   "vram_min_free_mb": 15508.2,
   "vram_growth_during_run_mb": 0.0,
   "vram_flat": true,
-  "bp_processed": 1000000000,
-  "chunks": 141,
-  "hits": 26,
-  "seconds": 3.92,
-  "throughput_mbp_s": 255.1,
-  "host_peak_rss_mb": 468.6
+  "bp_processed": 3200000000,
+  "chunks": 450,
+  "hits": 84,
+  "seconds": 13.81,
+  "throughput_mbp_s": 231.8,
+  "host_peak_rss_mb": 468.3
 }
