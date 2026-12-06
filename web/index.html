@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GeneWeaver</title>
+<style>
+:root{--bg:#f3f7f9;--card:#fff;--ink:#10222d;--mute:#52697a;--line:#d5e0e6;--acc:#0b6e8a;--onacc:#fff;--bad:#c62828;--ok:#2e7d32;--pam:#7a3db8}
+@media (prefers-color-scheme:dark){:root{--bg:#0c1a22;--card:#12252f;--ink:#e4eef3;--mute:#8fa7b3;--line:#234050;--acc:#5ccfe6;--onacc:#06222b;--bad:#ff7b7b;--ok:#5bd68a;--pam:#c39bff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1040px;margin:0 auto;padding:22px 16px 56px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;margin-bottom:16px}
+h1{margin:0;font-size:2rem;letter-spacing:-.02em}
+h2{font-size:1.05rem;margin:0 0 8px}
+.badge{border:1px solid var(--line);border-radius:99px;padding:2px 12px;font-size:.85rem;background:var(--card)}
+.badge.on{border-color:var(--ok);color:var(--ok)}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));margin-bottom:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+label{display:block;font-size:.82rem;color:var(--mute);margin:10px 0 3px}
+input,select{width:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px;font:inherit}
+.row{display:flex;gap:10px}.row>*{flex:1}
+button{background:var(--acc);color:var(--onacc);border:0;border-radius:6px;padding:9px 14px;font:inherit;font-weight:600;cursor:pointer;margin:10px 8px 0 0}
+button.alt{background:transparent;color:var(--acc);border:1px solid var(--acc)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.bar{height:12px;border-radius:6px;background:var(--line);overflow:hidden;margin:4px 0 10px}
+.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .3s}
+.mute{color:var(--mute);font-size:.9rem}
+pre{margin:8px 0 0;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:10px;height:190px;overflow:auto;font:12.5px/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap}
+.msg{border-radius:8px;padding:8px 12px;margin-bottom:12px;border:1px solid var(--bad);color:var(--bad)}
+.hit{margin:8px 0;overflow-x:auto;white-space:nowrap;font:14px/1.5 ui-monospace,Menlo,Consolas,monospace}
+.hit small{display:block;color:var(--mute);font:.8rem system-ui}
+.bad{color:var(--bad);font-weight:700;text-decoration:underline}.pam{color:var(--pam);font-weight:700}
+.metrics{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-top:8px}
+.m{border:1px solid var(--line);border-radius:8px;padding:8px 12px}.m b{display:block;font-size:1.3rem}.m span{font-size:.8rem;color:var(--mute)}
+.m.pass b{color:var(--ok)}.m.fail b{color:var(--bad)}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<main>
+<header><h1>GeneWeaver</h1><span class="badge" id="gpu">Checking GPU…</span><span class="mute">CRISPR off-target search, CPU baseline vs CUDA kernel</span></header>
+<div class="msg hidden" id="err"></div>
+
+<div class="grid">
+  <div class="card">
+    <h2>1. Choose a genome</h2>
+    <label for="file">Genome file (in the data folder)</label>
+    <select id="file"></select>
+    <button class="alt" id="upBtn" type="button">Upload FASTA file</button><input type="file" id="up" accept=".fa,.fasta,.fna" class="hidden">
+    <div class="row"><div><label for="size">Mock genome size (Mbp)</label><input id="size" type="number" value="10" min="1" max="500"></div>
+    <div style="align-self:end"><button id="gen" type="button" style="margin:0">Generate mock genome</button></div></div>
+    <h2 style="margin-top:18px">2. Scan settings</h2>
+    <label for="guide">Guide RNA (DNA letters)</label><input id="guide" value="GACGCATAAAGATGAGACGC" spellcheck="false">
+    <div class="row"><div><label for="k">Mismatches allowed</label><input id="k" type="number" value="4" min="0" max="6"></div>
+    <div><label for="chunk">Chunk size (Mbp)</label><input id="chunk" type="number" value="4" min="0.1" step="0.5"></div>
+    <div><label for="backend">Backend</label><select id="backend"><option value="cpu">CPU (Python)</option><option value="gpu">GPU (CUDA)</option></select></div></div>
+    <button id="scan" type="button">Run scan</button>
+  </div>
+  <div class="card">
+    <h2>3. Progress</h2>
+    <div class="mute" id="p1">Chunks processed</div><div class="bar"><i id="b1"></i></div>
+    <div class="mute" id="p2">Bases scanned</div><div class="bar"><i id="b2"></i></div>
+    <div id="summary" class="mute">Nothing running.</div>
+    <pre id="log" aria-live="polite"></pre>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:14px">
+  <h2>Mid-project review checks</h2>
+  <p class="mute" style="margin:0">Each check runs the script from the repo and shows its output above. The audit and memory check need an NVIDIA GPU.</p>
+  <div class="row" style="flex-wrap:wrap"><div style="flex:0 0 130px"><label for="sample">CPU sample (Mbp)</label><input id="sample" type="number" value="5" min="1"></div>
+  <div style="flex:0 0 130px"><label for="gbp">Memory test (Gbp)</label><input id="gbp" type="number" value="1" min="0.1" step="0.5"></div></div>
+  <button id="audit" type="button">Run performance audit</button><button id="memory" type="button">Run memory check</button><button class="alt" id="tests" type="button">Run tests</button>
+  <div id="results"></div>
+</div>
+
+<div class="card"><h2>Off-target sites found</h2><div id="hits"><p class="mute">Run a scan to see sites. Mismatched bases appear in red and the PAM in purple.</p></div></div>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+let st=null,lastFiles="",lastSig="",lastRes="";
+const n=(v,d=1)=>typeof v==="number"?v.toLocaleString(undefined,{maximumFractionDigits:d}):"n/a";
+const m=(l,v,c)=>"<div class='m "+(c||"")+"'><b>"+v+"</b><span>"+l+"</span></div>";
+function say(t){const e=$("#err");e.textContent=t||"";e.classList.toggle("hidden",!t)}
+async function call(url,opt){try{const r=await fetch(url,opt);const j=await r.json();if(!r.ok)say(j.error||"Request failed");else say("");return j}catch(e){say("Can’t reach the GeneWeaver server. Is webapp.py still running?")}}
+function run(action,params){return call("/api/run",{method:"POST",body:JSON.stringify({action,params})}).then(poll)}
+const P=()=>({file:$("#file").value,guide:$("#guide").value,k:+$("#k").value,chunk:Math.round(+$("#chunk").value*1e6),backend:$("#backend").value,sample:+$("#sample").value,gbp:+$("#gbp").value,size:+$("#size").value});
+$("#scan").onclick=()=>run("scan",P());$("#gen").onclick=()=>run("generate",P());
+$("#audit").onclick=()=>run("audit",P());$("#memory").onclick=()=>run("memory",P());$("#tests").onclick=()=>run("tests",P());
+$("#upBtn").onclick=()=>$("#up").click();
+$("#up").onchange=async e=>{const f=e.target.files[0];if(!f)return;$("#summary").textContent="Uploading "+f.name+"…";await call("/api/upload?name="+encodeURIComponent(f.name),{method:"POST",body:f});$("#summary").textContent="Uploaded "+f.name+".";poll()};
+
+function hitsHtml(j){
+  if(!j.hits.length)return j.stats?"<p class='mute'>No sites found. Raise the mismatch limit or try another guide.</p>":"<p class='mute'>Run a scan to see sites. Mismatched bases appear in red and the PAM in purple.</p>";
+  const g=j.stats.guide,L=g.length;
+  return "<p class='mute'>"+n(j.stats.hits,0)+" sites found; showing the "+j.hits.length+" closest matches.</p>"+j.hits.map(h=>{
+    let s="";for(let i=0;i<L;i++)s+=h.seq[i]===g[i]?h.seq[i]:"<span class='bad'>"+h.seq[i]+"</span>";
+    return "<div class='hit'><small>"+h.chrom+", position "+n(h.pos,0)+", "+h.mm+" mismatch"+(h.mm===1?"":"es")+"</small>"+s+"<span class='pam'>"+h.seq.slice(L)+"</span></div>"}).join("");
+}
+function resultsHtml(r){
+  let o="";const a=r.audit,b=r.memory;
+  if(a)o+="<div class='metrics'>"+m("speedup, full genome (target "+n(a.target_speedup,0)+"x)",n(a.speedup_full_genome_throughput)+"x",a.passed?"pass":"fail")+m("speedup, same sample",n(a.speedup_same_sample)+"x")+m("GPU matches CPU",a.outputs_match?"Yes":"No",a.outputs_match?"pass":"fail")+m("GPU speed",n(a.gpu_full.mbp_per_sec)+" Mbp/s")+m("CPU speed",n(a.cpu_sample.mbp_per_sec,2)+" Mbp/s")+"</div>";
+  if(b)o+="<div class='metrics'>"+m("memory check",b.status==="PASS"?"Pass":"Fail",b.status==="PASS"?"pass":"fail")+m("VRAM growth",n(b.vram_growth_during_run_mb)+" MB",b.vram_flat?"pass":"fail")+m("VRAM used",n(b.vram_used_by_pipeline_mb,0)+" of "+n(b.vram_total_mb,0)+" MB")+m("bases processed",n(b.bp_processed/1e9,2)+" Gbp")+"</div>";
+  return o;
+}
+function render(){
+  const j=st.job,run=j.state==="running";
+  const g=$("#gpu");g.textContent=st.gpu.available?"GPU: "+st.gpu.name:"No GPU found (CPU mode)";g.classList.toggle("on",st.gpu.available);
+  $("#backend").querySelector("[value=gpu]").disabled=!st.gpu.available;
+  const fl=st.files.join("|");
+  if(fl!==lastFiles){const cur=$("#file").value;$("#file").innerHTML=st.files.map(f=>"<option>"+f+"</option>").join("")||"<option value=''>No genome files yet</option>";if(st.files.includes(cur))$("#file").value=cur;lastFiles=fl}
+  document.querySelectorAll("button").forEach(b=>b.disabled=run);
+  const p=j.progress,t1=p.total_chunks||1,t2=p.total_bp||1;
+  $("#b1").style.width=Math.min(100,100*p.chunks/t1)+"%";$("#b2").style.width=Math.min(100,100*p.bp/t2)+"%";
+  $("#p1").textContent="Chunks processed: "+n(p.chunks,0)+" of "+n(p.total_chunks,0);$("#p2").textContent="Bases scanned: "+n(p.bp,0)+" of "+n(p.total_bp,0);
+  $("#summary").textContent=run?"Running "+j.action+"…":j.state==="done"?"Finished.":j.state==="error"?"The last run failed. Read the log below.":"Nothing running.";
+  const lg=$("#log"),atEnd=lg.scrollTop+lg.clientHeight>=lg.scrollHeight-20;lg.textContent=j.log.join("\n");if(atEnd)lg.scrollTop=lg.scrollHeight;
+  const sig=j.state+j.action+j.hits.length+(j.stats?j.stats.seconds:"");if(sig!==lastSig){$("#hits").innerHTML=hitsHtml(j);lastSig=sig}
+  const rs=JSON.stringify(st.results);if(rs!==lastRes){$("#results").innerHTML=resultsHtml(st.results);lastRes=rs}
+}
+async function poll(){const j=await call("/api/status");if(j){st=j;render()}setTimeout(poll,st&&st.job.state==="running"?700:2500)}
+poll();
+</script>
+</body>
+</html>
