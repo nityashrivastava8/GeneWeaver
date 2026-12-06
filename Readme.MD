@@ -154,7 +154,7 @@ The GPU test is skipped automatically if no CUDA device is available.
 ## Roadmap
 - [x] Week 1: CPU baseline, parser, chunking, benchmark harness
 - [x] Week 2: CUDA kernel, host/device transfers, TUI scaffold
-- [ ] Mid-project review: 100x performance audit, CUDA OOM memory check
+- [x] Mid-project review: 100x performance audit, CUDA OOM memory check
 - [ ] Week 3: Dask multi-GPU scaling, PAM-proximity severity scoring
 - [ ] Week 4: shared-memory optimisation, red-highlighted mismatch view in the TUI
 
