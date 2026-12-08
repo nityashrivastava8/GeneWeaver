@@ -80,30 +80,7 @@ Benchmark CPU vs GPU (also verifies the outputs match):
 python benchmark.py data/mock_genome.fa --mode both
 ```
 
-Mid-project review checks (see `docs/MID_REVIEW_GUIDE.md`):
-```bash
-python audit.py data/mock_genome.fa --cpu-sample-mbp 5      # GPU vs CPU speedup
-python memory_check.py --synthetic-gbp 1 --stress           # no CUDA_OUT_OF_MEMORY
-```
 
-Open the web interface (runs everything from the browser):
-```bash
-python webapp.py
-```
-
-Launch the terminal dashboard:
-```bash
-python -m geneweaver.tui data/mock_genome.fa GACGCATAAAGATGAGACGC --backend gpu
-```
-
-Useful options:
-
-| Option | Default | Meaning |
-|---|---|---|
-| `--guide` | `GACGCATAAAGATGAGACGC` | 20-bp guide sequence |
-| `--max-mismatches` | 4 | Maximum mismatches allowed in the guide region |
-| `--chunk-size` | 1,000,000 | Bases per chunk (also sets GPU buffer size) |
-| `--mode` / `--backend` | both / gpu | `cpu`, `gpu`, or `both` (benchmark only) |
 
 ## Testing
 ```bash
