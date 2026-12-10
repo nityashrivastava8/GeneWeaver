@@ -57,30 +57,32 @@ pipeline.py (scan loop)
    |
    v
 hits + stats --> benchmark.py / tui.py
-```
 
-## Setup
+```
+Mid-project review checks (see `docs/MID_REVIEW_GUIDE.md`):
 ```bash
-git clone <your-repo-url>
-cd GeneWeaver
-python -m venv .venv
-source .venv/bin/activate      # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+python audit.py data/mock_genome.fa --cpu-sample-mbp 5      # GPU vs CPU speedup
+python memory_check.py --synthetic-gbp 1 --stress           # no CUDA_OUT_OF_MEMORY
 ```
-GPU mode needs an NVIDIA GPU and a working CUDA toolkit. CPU mode runs anywhere.
 
-## Usage
-Generate a mock genome with planted off-target sites:
+Open the web interface (runs everything from the browser):
 ```bash
-python generate_mock_genome.py --size-mbp 10
+python webapp.py
 ```
 
-Benchmark CPU vs GPU (also verifies the outputs match):
+Launch the terminal dashboard:
 ```bash
-python benchmark.py data/mock_genome.fa --mode both
+python -m geneweaver.tui data/mock_genome.fa GACGCATAAAGATGAGACGC --backend gpu
 ```
 
+Useful options:
 
+| Option | Default | Meaning |
+|---|---|---|
+| `--guide` | `GACGCATAAAGATGAGACGC` | 20-bp guide sequence |
+| `--max-mismatches` | 4 | Maximum mismatches allowed in the guide region |
+| `--chunk-size` | 1,000,000 | Bases per chunk (also sets GPU buffer size) |
+| `--mode` / `--backend` | both / gpu | `cpu`, `gpu`, or `both` (benchmark only) |
 
 ## Testing
 ```bash
@@ -88,6 +90,7 @@ pytest
 ```
 Covers an exact-match check, chunk-boundary correctness, and GPU-vs-CPU parity.
 The GPU test is skipped automatically if no CUDA device is available.
+
 
 ## Project Structure
 | Path | Purpose |
