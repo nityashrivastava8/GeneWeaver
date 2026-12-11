@@ -59,6 +59,28 @@ pipeline.py (scan loop)
 hits + stats --> benchmark.py / tui.py
 
 ```
+## Setup
+```bash
+git clone <your-repo-url>
+cd GeneWeaver
+python -m venv .venv
+source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+```
+GPU mode needs an NVIDIA GPU and a working CUDA toolkit. CPU mode runs anywhere.
+ 
+## Usage
+Generate a mock genome with planted off-target sites:
+```bash
+python generate_mock_genome.py --size-mbp 10
+```
+ 
+Benchmark CPU vs GPU (also verifies the outputs match):
+```bash
+python benchmark.py data/mock_genome.fa --mode both
+
+---
+
 Mid-project review checks (see `docs/MID_REVIEW_GUIDE.md`):
 ```bash
 python audit.py data/mock_genome.fa --cpu-sample-mbp 5      # GPU vs CPU speedup
