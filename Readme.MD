@@ -131,7 +131,18 @@ The GPU test is skipped automatically if no CUDA device is available.
 | `docs/MID_REVIEW_GUIDE.md` | Step-by-step guide for the mid-project review |
 | `tests/test_alignment.py` | Correctness tests |
 
-
+## Limitations
+- Forward strand only; reverse-complement matches are not searched yet.
+- Mismatches only; insertions and deletions (bulges) are not supported.
+- Fixed `NGG` PAM (SpCas9).
+- Each chromosome is loaded into memory as a string before chunking.
+- Single GPU until Dask scaling lands in Week 3.
+ 
+## Troubleshooting
+- **`CudaSupportError` or no GPU found:** check `nvidia-smi` and your CUDA install, or run with `--backend cpu`.
+- **Testing the kernel without a GPU:** set `NUMBA_ENABLE_CUDASIM=1` to use Numba's CUDA simulator. It is correct but very slow, so use tiny inputs only.
+- **Out of GPU memory:** lower `--chunk-size`.
+- **Hit counts differ between CPU and GPU:** run `pytest` and `benchmark.py --mode both`; the benchmark reports whether outputs match.
 
 ## Roadmap
 - [x] Week 1: CPU baseline, parser, chunking, benchmark harness
