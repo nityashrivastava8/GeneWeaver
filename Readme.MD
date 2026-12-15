@@ -132,6 +132,19 @@ The GPU test is skipped automatically if no CUDA device is available.
 | `tests/test_alignment.py` | Correctness tests |
 
 
+## Limitations
+- Mismatches only; insertions and deletions (bulges) are not searched.
+- NGG PAM (SpCas9) only.
+- The CPU time for a full genome is extrapolated from a measured sample.
+- The severity weights follow the published MIT model as recalled; verify them against Hsu et al. (2013) before citing.
+- Each chromosome is loaded into memory as a string before chunking, so parsing is now the main bottleneck.
+ 
+## Troubleshooting
+- **No GPU found:** run with `--backend cpu`, or use a Colab or Kaggle GPU runtime.
+- **Testing the kernels without a GPU:** set `NUMBA_ENABLE_CUDASIM=1` (correct but slow; use tiny inputs).
+- **Out of GPU memory:** lower `--chunk-size`.
+- **`pip` not found:** use `python -m pip`.
+
 ## Roadmap
 - [x] Week 1: CPU baseline, parser, chunking, benchmark harness
 - [x] Week 2: CUDA kernel, host/device transfers, TUI scaffold
