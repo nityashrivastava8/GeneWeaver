@@ -40,4 +40,6 @@ def test_gpu_matches_cpu():
     from geneweaver.gpu_aligner import GpuAligner
     g = make_genome()
     guide = encode_sequence(GUIDE)
-    assert set(GpuAligner(guide, 3, len(g)).align(g)) == set(align_chunk_cpu(g, guide, 3))
+    expected = set(align_chunk_cpu(g, guide, 3))
+    for kernel in ("global", "shared"):          # both kernels must agree with the CPU
+        assert set(GpuAligner(guide, 3, len(g), kernel).align(g)) == expected, kernel

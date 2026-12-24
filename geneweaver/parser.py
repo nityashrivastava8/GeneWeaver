@@ -71,3 +71,16 @@ def count_chunks(lengths: List[int], chunk_size: int, overlap: int) -> int:
         if n > overlap:
             total += 1 + ceil(max(0, n - chunk_size) / stride)
     return total
+
+
+_COMP = str.maketrans("ACGTN", "TGCAN")
+
+
+def revcomp_str(s: str) -> str:
+    """Reverse complement of a DNA string."""
+    return s.translate(_COMP)[::-1]
+
+
+def revcomp_codes(arr: np.ndarray) -> np.ndarray:
+    """Reverse complement of a uint8-encoded sequence (A<->T, C<->G, N stays N)."""
+    return np.where(arr < UNKNOWN, 3 - arr.astype(np.int16), UNKNOWN).astype(np.uint8)[::-1].copy()

@@ -1,19 +1,25 @@
-"""CUDA alignment kernel via Numba."""
+"""CUDA alignment kernels via Numba: a global-memory kernel and a shared-memory kernel."""
+# pyright: reportCallIssue=false, reportArgumentType=false, reportOperatorIssue=false
+# pyright: reportOptionalSubscript=false, reportIndexIssue=false
+# (numba ships incomplete type hints for cuda.grid, cuda.shared and cuda.threadIdx; the code is valid)
 import numpy as np
-from numba import cuda
+from numba import cuda, uint8
 
 from .memory import gpu_memory, safe_chunk_size
 from .parser import PAM_LEN
 
 G_CODE = 2
 THREADS_PER_BLOCK = 256
+MAX_GUIDE = 30                                   # longest guide the shared kernel supports
+TILE = THREADS_PER_BLOCK + MAX_GUIDE + 2         # bases staged per block: threads + pattern_length - 1
+GUIDE_SLOTS = 32
 
 
 @cuda.jit
 def align_kernel(genome, guide, g_len, max_mm, out):
-    """One thread = one genome window. out[i] = mismatches, or -1 if no hit."""
+    """Global-memory kernel. One thread = one window. out[i] = mismatches, or -1 if no hit."""
     i = cuda.grid(1)
-    if i >= out.size:           # bounds check: grid is rounded up
+    if i >= out.size:                            # bounds check: the grid is rounded up
         return
     if genome[i + g_len + 1] != G_CODE or genome[i + g_len + 2] != G_CODE:
         out[i] = -1
@@ -27,10 +33,56 @@ def align_kernel(genome, guide, g_len, max_mm, out):
     out[i] = mm if mm <= max_mm else -1
 
 
+@cuda.jit
+def align_kernel_shared(genome, guide, g_len, max_mm, out):
+    """Shared-memory kernel (Week 4).
+
+    Each block copies the guide and its slice of the genome (block size + pattern_length - 1
+    bases) into fast on-chip shared memory once. Threads then read every base from shared
+    memory instead of re-reading global memory up to 23 times.
+    """
+    tile = cuda.shared.array(shape=TILE, dtype=uint8)
+    sg = cuda.shared.array(shape=GUIDE_SLOTS, dtype=uint8)
+    tx = cuda.threadIdx.x
+    base = cuda.blockIdx.x * cuda.blockDim.x
+    span = cuda.blockDim.x + g_len + 2           # pattern_length - 1 extra bases for the last threads
+    k = tx
+    while k < span:                              # cooperative, coalesced load
+        v = 4
+        if base + k < genome.size:
+            v = genome[base + k]
+        tile[k] = v
+        k += cuda.blockDim.x
+    if tx < g_len:
+        sg[tx] = guide[tx]
+    cuda.syncthreads()                           # every thread must reach this barrier
+    i = base + tx
+    if i >= out.size:
+        return
+    if tile[tx + g_len + 1] != G_CODE or tile[tx + g_len + 2] != G_CODE:
+        out[i] = -1
+        return
+    mm = 0
+    for j in range(g_len):
+        if tile[tx + j] != sg[j]:
+            mm += 1
+            if mm > max_mm:
+                break
+    out[i] = mm if mm <= max_mm else -1
+
+
+KERNELS = {"global": align_kernel, "shared": align_kernel_shared}
+
+
 class GpuAligner:
     """Owns pre-allocated device buffers so chunks reuse GPU memory."""
 
-    def __init__(self, guide: np.ndarray, max_mismatches: int, max_chunk_size: int):
+    def __init__(self, guide: np.ndarray, max_mismatches: int, max_chunk_size: int, kernel: str = "shared"):
+        if kernel not in KERNELS:
+            raise ValueError("kernel must be 'shared' or 'global'")
+        if kernel == "shared" and len(guide) > MAX_GUIDE:
+            raise ValueError(f"the shared kernel supports guides up to {MAX_GUIDE} bases")
+        self.kernel, self.kernel_fn = kernel, KERNELS[kernel]
         self.g_len = len(guide)
         self.pat_len = self.g_len + PAM_LEN
         self.max_mm = max_mismatches
@@ -53,7 +105,7 @@ class GpuAligner:
             return []
         self.d_genome[:n].copy_to_device(chunk)          # Host -> Device
         blocks = (n_windows + THREADS_PER_BLOCK - 1) // THREADS_PER_BLOCK
-        align_kernel[blocks, THREADS_PER_BLOCK](
+        self.kernel_fn[blocks, THREADS_PER_BLOCK](
             self.d_genome[:n], self.d_guide, self.g_len, self.max_mm, self.d_out[:n_windows]
         )
         res = self.d_out[:n_windows].copy_to_host()      # Device -> Host
@@ -61,7 +113,7 @@ class GpuAligner:
         return list(zip(idx.tolist(), res[idx].tolist()))
 
 
-def build_aligner(guide, max_mismatches, chunk_size, min_chunk=1 << 16):
+def build_aligner(guide, max_mismatches, chunk_size, kernel="shared", min_chunk=1 << 16):
     """Create a GpuAligner that cannot die with CUDA_OUT_OF_MEMORY on start-up.
 
     1. Clamp the requested chunk size to what fits in free VRAM.
@@ -72,7 +124,7 @@ def build_aligner(guide, max_mismatches, chunk_size, min_chunk=1 << 16):
     size = safe_chunk_size(free, chunk_size)
     while True:
         try:
-            return GpuAligner(guide, max_mismatches, size), size
+            return GpuAligner(guide, max_mismatches, size, kernel), size
         except Exception as exc:                      # numba raises CudaAPIError
             if "OUT_OF_MEMORY" not in str(exc).upper() or size // 2 < min_chunk:
                 raise
