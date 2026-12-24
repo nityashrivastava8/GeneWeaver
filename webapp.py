@@ -34,7 +34,8 @@ def detect_gpu():
     return {"available": False, "name": ""}
 
 
-GPU = detect_gpu()
+GPU = {"available": False, "name": ""}   # filled in main() so Dask workers don't probe the GPU on import
+MON = None
 
 
 def log(msg):
@@ -67,45 +68,46 @@ def run_script(args):
     log("$ python " + " ".join(args))
     proc = subprocess.Popen([sys.executable, "-u"] + args, cwd=ROOT, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, text=True, bufsize=1)
-    for line in proc.stdout:
+    for line in proc.stdout or []:
         log(line.rstrip())
     return proc.wait() == 0
 
 
 def do_scan(p):
-    from geneweaver.parser import PAM_LEN, count_chunks, sequence_lengths, stream_fasta
-    from geneweaver.pipeline import scan
+    from geneweaver.parser import PAM_LEN, count_chunks, sequence_lengths
+    from geneweaver.pipeline import scan, top_sites
     path, guide = fasta_path(p), guide_of(p)
     k = max(0, min(6, int(p.get("k", 4))))
     chunk = max(100_000, int(p.get("chunk", 4_000_000)))
     backend = "gpu" if p.get("backend") == "gpu" else "cpu"
+    strands = "both" if p.get("strands") == "both" else "+"
+    kernel = "global" if p.get("kernel") == "global" else "shared"
+    workers = max(1, min(16, int(p.get("workers", 1))))
     if backend == "gpu":
         need_gpu()
     lengths = sequence_lengths(path)
     with LOCK:
         JOB["progress"].update(total_chunks=count_chunks(lengths, chunk, len(guide) + PAM_LEN - 1),
                                total_bp=sum(lengths))
-    log(f"Scanning {os.path.basename(path)} ({sum(lengths):,} bases) on the {backend.upper()}")
+    log(f"Scanning {os.path.basename(path)} ({sum(lengths):,} bases) on the {backend.upper()}: "
+        f"{kernel} kernel, strands {strands}, {workers} worker(s)")
 
     def progress(c, bp, h):
         with LOCK:
             JOB["progress"].update(chunks=c, bp=bp)
 
-    hits, stats = scan(path, guide, k, chunk, backend, progress)
-    top = sorted(hits, key=lambda h: (h.mismatches, h.chrom, h.pos))[:100]
-    need = {}
-    for h in top:
-        need.setdefault(h.chrom, []).append(h)
-    rows = []
-    for chrom, seq in stream_fasta(path):
-        for h in need.get(chrom, []):
-            rows.append({"chrom": chrom, "pos": h.pos, "mm": h.mismatches,
-                         "seq": seq[h.pos: h.pos + len(guide) + PAM_LEN].upper()})
-    rows.sort(key=lambda r: (r["mm"], r["chrom"], r["pos"]))
+    if workers > 1:
+        from geneweaver.scaling import scan_distributed
+        hits, stats = scan_distributed(path, guide, k, chunk, backend, workers, strands, kernel, progress)
+        for w, v in stats["per_worker"].items():
+            log(f"worker {w} ({v['gpu']}): {v['chunks']} chunks, {v['bp']/1e6:.1f} Mbp, {v['seconds']:.2f}s")
+    else:
+        hits, stats = scan(path, guide, k, chunk, backend, progress, strands, kernel)
+    rows = top_sites(path, hits, guide)
     stats.update(hits=len(hits), guide=guide, backend=backend)
     with LOCK:
         JOB["hits"], JOB["stats"] = rows, stats
-    log(f"Done: {len(hits)} sites in {stats['seconds']:.2f}s ({stats['align_bp_per_sec']/1e6:.2f} Mbp/s alignment)")
+    log(f"Done: {len(hits)} sites in {stats['seconds']:.2f}s ({stats['bp_per_sec']/1e6:.2f} Mbp/s end to end)")
     return True
 
 
@@ -119,12 +121,14 @@ def do_audit(p):
     need_gpu()
     path, guide = fasta_path(p), guide_of(p)
     return run_script(["audit.py", path, "--guide", guide, "--max-mismatches", str(int(p.get("k", 4))),
-                       "--cpu-sample-mbp", str(float(p.get("sample", 5)))])
+                       "--cpu-sample-mbp", str(float(p.get("sample", 5))),
+                       "--kernel", "global" if p.get("kernel") == "global" else "shared"])
 
 
 def do_memory(p):
     need_gpu()
-    return run_script(["memory_check.py", "--synthetic-gbp", str(float(p.get("gbp", 1))), "--stress"])
+    return run_script(["memory_check.py", "--synthetic-gbp", str(float(p.get("gbp", 1))), "--stress",
+                       "--kernel", "global" if p.get("kernel") == "global" else "shared"])
 
 
 def do_tests(p):
@@ -159,18 +163,19 @@ def status():
     with LOCK:
         job = {**JOB, "log": JOB["log"][-150:], "progress": dict(JOB["progress"])}
     res = {}
-    for key, fn in (("audit", "audit.json"), ("memory", "memory_check.json")):
+    for key, fn in (("audit", "audit.json"), ("memory", "memory_check.json"),
+                    ("kernels", "kernel_bench.json"), ("scaling", "scaling.json")):
         try:
             with open(os.path.join(RES, fn)) as f:
                 res[key] = json.load(f)
         except Exception:
             res[key] = None
     files = sorted(f for f in os.listdir(DATA) if f.lower().endswith(EXT))
-    return {"job": job, "gpu": GPU, "files": files, "results": res}
+    return {"job": job, "gpu": GPU, "gpu_stats": MON.snapshot() if MON else [], "files": files, "results": res}
 
 
 class Handler(BaseHTTPRequestHandler):
-    def log_message(self, *a):
+    def log_message(self, format, *args):
         pass
 
     def reply(self, body, ctype="application/json", code=200):
@@ -217,6 +222,10 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
+    global MON
+    GPU.update(detect_gpu())
+    from geneweaver.gpu_monitor import GpuMonitor
+    MON = GpuMonitor()
     port = int(os.environ.get("PORT", 8000))
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     url = f"http://127.0.0.1:{port}"

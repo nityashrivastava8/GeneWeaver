@@ -4,3 +4,6 @@ numba>=0.58
 textual>=0.50
 psutil>=5.9
 pytest>=7.4
+dask>=2024.1
+distributed>=2024.1
+nvidia-ml-py>=12.0

@@ -46,6 +46,7 @@ def main():
     ap.add_argument("--max-mismatches", type=int, default=4)
     ap.add_argument("--chunk-size", type=int, default=8_000_000)
     ap.add_argument("--sample-every", type=int, default=10, help="sample VRAM every N chunks")
+    ap.add_argument("--kernel", choices=["shared", "global"], default="shared")
     ap.add_argument("--stress", action="store_true", help="also request an absurdly large chunk size")
     ap.add_argument("--out", default="results/memory_check.json")
     a = ap.parse_args()
@@ -58,7 +59,7 @@ def main():
     report = {"vram_total_mb": mb(total), "vram_free_start_mb": mb(free0)}
 
     if a.stress:
-        stress_aligner, granted = build_aligner(guide, a.max_mismatches, total)
+        stress_aligner, granted = build_aligner(guide, a.max_mismatches, total, a.kernel)
         report["stress_requested_chunk"] = total
         report["stress_granted_chunk"] = granted
         print(f"Stress: requested {total:,} bases per chunk, auto-reduced to {granted:,} (no OOM)")
@@ -74,7 +75,7 @@ def main():
     proc = psutil.Process()
     peak_rss = proc.memory_info().rss
     try:
-        aligner, size = build_aligner(guide, a.max_mismatches, a.chunk_size)
+        aligner, size = build_aligner(guide, a.max_mismatches, a.chunk_size, a.kernel)
         free_ready, _ = gpu_memory()
         min_free = free_ready
         if a.fasta:

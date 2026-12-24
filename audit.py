@@ -40,6 +40,7 @@ def main():
     ap.add_argument("--chunk-size", type=int, default=4_000_000)
     ap.add_argument("--cpu-sample-mbp", type=float, default=5.0, help="size of the CPU baseline sample")
     ap.add_argument("--repeats", type=int, default=3, help="GPU repeats; the fastest run is reported")
+    ap.add_argument("--kernel", choices=["shared", "global"], default="shared")
     ap.add_argument("--target", type=float, default=100.0, help="required speedup")
     ap.add_argument("--out-dir", default="results")
     a = ap.parse_args()
@@ -53,13 +54,13 @@ def main():
         cpu_hits, cpu = scan(sample, a.guide, a.max_mismatches, a.chunk_size, "cpu")
 
         print("[2/3] GPU on the same sample ...")
-        runs = [scan(sample, a.guide, a.max_mismatches, a.chunk_size, "gpu") for _ in range(a.repeats)]
+        runs = [scan(sample, a.guide, a.max_mismatches, a.chunk_size, "gpu", kernel=a.kernel) for _ in range(a.repeats)]
         gpu_hits = runs[0][0]
         gpu_sample = best([s for _, s in runs])
         outputs_match = keyset(cpu_hits) == keyset(gpu_hits)
 
         print("[3/3] GPU on the full genome ...")
-        full_runs = [scan(a.fasta, a.guide, a.max_mismatches, a.chunk_size, "gpu") for _ in range(a.repeats)]
+        full_runs = [scan(a.fasta, a.guide, a.max_mismatches, a.chunk_size, "gpu", kernel=a.kernel) for _ in range(a.repeats)]
         full_hits = full_runs[0][0]
         full = best([s for _, s in full_runs])
 
@@ -72,6 +73,7 @@ def main():
 
     result = {
         "target_speedup": a.target,
+        "kernel": a.kernel,
         "outputs_match": outputs_match,
         "cpu_sample": {"bp": cpu["bp"], "align_seconds": cpu["align_seconds"], "mbp_per_sec": cpu_tp / 1e6},
         "gpu_sample": {"bp": gpu_sample["bp"], "align_seconds": gpu_sample["align_seconds"]},
