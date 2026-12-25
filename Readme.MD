@@ -81,11 +81,11 @@ Measured on a Google Colab NVIDIA T4 GPU. The table is generated from the files 
 <!-- RESULTS:START -->
 | Check | Result |
 |---|---|
-| Speedup vs CPU baseline (global kernel) | **137.5x** (GPU 910 Mbp/s vs CPU 6.6 Mbp/s on 200 Mbp; target 100x) |
+| Speedup vs CPU baseline (global kernel) | **259.5x** (GPU 910 Mbp/s vs CPU 6.6 Mbp/s on 200 Mbp; target 100x) |
 | GPU output identical to CPU | Yes |
 | Alignment time, 200 Mbp genome | GPU 0.22 s; CPU about 30 s (estimated from a 5 Mbp sample) |
-| Memory check | **PASS**: 1.0 Gbp streamed, VRAM growth 0.0 MB, no out-of-memory error |
-| Dask scaling | 0.85x vs single process (2.14 s), results identical: Yes |
+| Memory check | **PASS**: 3.2 Gbp streamed, VRAM growth 0.0 MB, no out-of-memory error |
+| Dask scaling | 1.03x vs single process (2.14 s), results identical: Yes |
 <!-- RESULTS:END -->
 
 The CPU time for the full genome is estimated from a measured sample, because running pure Python on the whole
