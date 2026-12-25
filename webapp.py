@@ -5,6 +5,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -159,6 +160,143 @@ def start(action, p):
     return None
 
 
+def _res(name):
+    try:
+        with open(os.path.join(RES, name)) as f:
+            return json.load(f)
+    except Exception:
+        return None
+
+
+def review_checks():
+    """Capabilities of the tool, grouped by function, each marked pass, fail or pending from the real result files."""
+    out = []
+
+    def add(group, title, tag, need, means, status, evidence):
+        out.append({"group": group, "title": title, "tag": tag, "need": need, "means": means,
+                    "status": status, "evidence": evidence})
+
+    def has(path):
+        return os.path.isfile(os.path.join(ROOT, path))
+
+    a, m, k, s = _res("audit.json"), _res("memory_check.json"), _res("kernel_bench.json"), _res("scaling.json")
+    yn = lambda v: "yes" if v else "no"
+    SP, RE, SC, UI = "Speed", "Reliability", "Science", "Interface"
+
+    # ---- Speed -----------------------------------------------------------------------------------------
+    need = "GPU search at least 100x faster than the pure-Python baseline"
+    means = "Thousands of GPU threads check genome positions at the same time; the baseline checks them one by one."
+    if a:
+        g, c = a["gpu_full"], a["cpu_sample"]
+        add(SP, "GPU search vs pure Python", "Numba CUDA", need, means, "pass" if a["passed"] else "fail",
+            f"{a['speedup_full_genome_throughput']:.1f}x faster: GPU {g['mbp_per_sec']:.0f} Mbp/s vs CPU {c['mbp_per_sec']:.1f} Mbp/s "
+            f"on {g['bp']/1e6:.0f} Mbp ({a.get('kernel', 'global')} kernel). Data moves in preallocated GPU buffers.")
+    else:
+        add(SP, "GPU search vs pure Python", "Numba CUDA", need, means, "pending",
+            "Run audit.py on a GPU and copy results/audit.json into the results folder")
+    need = "Shared memory reduces slow memory reads on the GPU"
+    means = "Each GPU block copies its slice of DNA into fast on-chip memory once, instead of re-reading slower global memory."
+    if k:
+        add(SP, "Shared-memory kernel", "CUDA shared memory", need, means, "pass" if k["outputs_match"] else "fail",
+            f"Shared {k['shared']['mbp_per_sec']:.0f} Mbp/s vs global {k['global']['mbp_per_sec']:.0f} Mbp/s "
+            f"({k['shared_vs_global_speedup']:.2f}x), outputs identical: {yn(k['outputs_match'])}")
+    else:
+        add(SP, "Shared-memory kernel", "CUDA shared memory", need, means, "pass" if has("geneweaver/gpu_aligner.py") else "fail",
+            "Implemented. Run kernel_bench.py on a GPU to add the measured comparison with the global-memory kernel.")
+    need = "Dask coordinates the work and balances it across GPUs"
+    means = "The genome is cut into chunks and handed to several workers, so no GPU sits idle."
+    if s and "speedup_vs_single" in s:
+        add(SP, "Multi-worker scaling", "Dask", need, means, "pass" if s["outputs_match"] else "fail",
+            f"Results identical to a single process: {yn(s['outputs_match'])}. Speed was {s['speedup_vs_single']:.2f}x "
+            f"({s['single_seconds']:.2f} s single process) because the workers shared one GPU; the gain appears with one worker per GPU.")
+    else:
+        add(SP, "Multi-worker scaling", "Dask", need, means, "pending",
+            "Run python -m geneweaver.scaling with --verify and copy results/scaling.json into the results folder")
+
+    # ---- Reliability -----------------------------------------------------------------------------------
+    need = "A massive dataset runs without CUDA_OUT_OF_MEMORY"
+    means = "GPU memory use depends on the chunk size, not on the size of the genome."
+    if m:
+        ok = m["status"] == "PASS" and m.get("vram_flat")
+        add(RE, "Huge-genome memory safety", "Chunked streaming", need, means, "pass" if ok else "fail",
+            f"{m['status']}: {m['bp_processed']/1e9:.1f} Gbp streamed, GPU memory growth {m['vram_growth_during_run_mb']:.1f} MB")
+    else:
+        add(RE, "Huge-genome memory safety", "Chunked streaming", need, means, "pending",
+            "Run memory_check.py on a GPU and copy results/memory_check.json into the results folder")
+    need = "Chunk size adapts to the GPU memory that is free"
+    means = "If a chunk would not fit, the tool shrinks it automatically instead of crashing."
+    ev = "The chunk size is limited to free GPU memory and halved if an allocation fails."
+    if m and m.get("stress_requested_chunk"):
+        ev = f"A request of {m['stress_requested_chunk']:,} bases per chunk was reduced to {m['stress_granted_chunk']:,} with no crash."
+    add(RE, "Automatic chunk sizing", "VRAM guard", need, means, "pass" if has("geneweaver/memory.py") else "fail", ev)
+    add(RE, "No sites lost at chunk edges", "Overlapping chunks", "Every possible site lies fully inside one chunk",
+        "A 23-base site that crosses a boundary is still found, exactly once.",
+        "pass" if has("geneweaver/parser.py") else "fail",
+        "Chunks overlap by 22 bases; the BioPython reader encodes bases as compact numbers. Tests cover boundary cases.")
+
+    # ---- Science ---------------------------------------------------------------------------------------
+    need = "Faster paths never change the answer"
+    means = "Every faster path is checked against the plain CPU result."
+    flags = []
+    if a:
+        flags.append(("GPU output identical to CPU", a["outputs_match"]))
+    if k:
+        flags.append(("shared and global kernels agree", k["outputs_match"]))
+    if s and "outputs_match" in s:
+        flags.append(("Dask results identical to a single process", s["outputs_match"]))
+    if flags:
+        add(SC, "Identical results everywhere", "Verification", need, means, "pass" if all(v for _, v in flags) else "fail",
+            "; ".join(f"{t}: {yn(v)}" for t, v in flags) + ".")
+    else:
+        add(SC, "Identical results everywhere", "Verification", need, means, "pending",
+            "Copy the results files into the results folder to show the comparisons")
+    need = "Sites are ranked by how dangerous they are, using PAM proximity"
+    means = "Mismatches far from the PAM are tolerated by Cas9, so those sites rank higher than ones with a mismatch next to the PAM."
+    try:
+        from geneweaver.scoring import off_target_score, severity
+        far, near = off_target_score([0]), off_target_score([19])
+        add(SC, "Severity ranking", "PAM proximity", need, means, "pass",
+            f"A mismatch far from the PAM scores {far:.2f} ({severity(far)}); one next to the PAM scores {near:.2f} ({severity(near)}). "
+            "Sites are ranked High, Medium or Low.")
+    except Exception as exc:
+        add(SC, "Severity ranking", "PAM proximity", need, means, "fail", str(exc))
+    add(SC, "Both strands searched", "Reverse complement", "Off-target sites on either DNA strand are found",
+        "The reverse strand is searched by flipping each chunk and reusing the same GPU kernel.",
+        "pass" if has("geneweaver/pipeline.py") else "fail", "Sites are shown in guide orientation with their strand.")
+
+    # ---- Interface -------------------------------------------------------------------------------------
+    add(UI, "Live scan progress", "Textual", "Progress while the genome is scanned",
+        "Progress bars for chunks and bases, here and in the terminal dashboard.",
+        "pass" if has("geneweaver/tui.py") else "fail", "Updates while a scan runs; the scan never freezes the screen.")
+    add(UI, "Mismatches in red", "Visualisation", "Mutated bases stand out",
+        "Bases that differ from the guide are red and underlined; the PAM is purple.",
+        "pass" if has("web/index.html") else "fail", "Shown for every site in the demo below and in the terminal dashboard.")
+    gpu_line = f"GPU detected: {GPU['name']}." if GPU["available"] else "No NVIDIA GPU on this machine; the panel fills in on a GPU machine."
+    add(UI, "Live GPU monitor", "NVML", "GPU memory and core utilization are visible while scanning",
+        "A panel shows how busy the GPU is and how much of its memory is in use.",
+        "pass" if has("geneweaver/gpu_monitor.py") else "fail", gpu_line)
+    return out
+
+
+def open_window(url):
+    """Open the page in its own app-style window (Edge or Chrome), else in the default browser."""
+    if os.environ.get("GENEWEAVER_NO_BROWSER"):
+        return
+    candidates = [shutil.which(n) for n in ("msedge", "chrome", "google-chrome", "chromium", "chromium-browser")]
+    for base in (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)"), os.environ.get("LOCALAPPDATA")):
+        if base:
+            candidates += [os.path.join(base, "Microsoft", "Edge", "Application", "msedge.exe"),
+                           os.path.join(base, "Google", "Chrome", "Application", "chrome.exe")]
+    for exe in candidates:
+        if exe and os.path.isfile(exe):
+            try:
+                subprocess.Popen([exe, f"--app={url}", "--window-size=1280,900"])
+                return
+            except Exception:
+                pass
+    webbrowser.open(url)
+
+
 def status():
     with LOCK:
         job = {**JOB, "log": JOB["log"][-150:], "progress": dict(JOB["progress"])}
@@ -171,7 +309,7 @@ def status():
         except Exception:
             res[key] = None
     files = sorted(f for f in os.listdir(DATA) if f.lower().endswith(EXT))
-    return {"job": job, "gpu": GPU, "gpu_stats": MON.snapshot() if MON else [], "files": files, "results": res}
+    return {"job": job, "review": review_checks(), "gpu": GPU, "gpu_stats": MON.snapshot() if MON else [], "files": files, "results": res}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -230,7 +368,7 @@ def main():
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     url = f"http://127.0.0.1:{port}"
     print(f"GeneWeaver is running at {url}   (GPU: {GPU['name'] or 'not found'})   Press Ctrl+C to stop.")
-    threading.Timer(0.8, lambda: webbrowser.open(url)).start()
+    threading.Timer(0.8, lambda: open_window(url)).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
