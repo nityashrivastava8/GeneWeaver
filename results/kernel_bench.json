@@ -1,0 +1,16 @@
+{
+  "global": {
+    "align_seconds": 0.21153345100009346,
+    "mbp_per_sec": 945.4769401928381,
+    "hits": 2003,
+    "bp": 200000000
+  },
+  "shared": {
+    "align_seconds": 0.2061978670000144,
+    "mbp_per_sec": 969.9421381501779,
+    "hits": 2003,
+    "bp": 200000000
+  },
+  "shared_vs_global_speedup": 1.0258760387665828,
+  "outputs_match": true
+}

@@ -3,23 +3,23 @@
   "outputs_match": true,
   "cpu_sample": {
     "bp": 5000000,
-    "align_seconds": 0.7559726810000029,
-    "mbp_per_sec": 6.613995618712022
+    "align_seconds": 1.4001943050000136,
+    "mbp_per_sec": 3.5709329641931027
   },
   "gpu_sample": {
     "bp": 5000000,
-    "align_seconds": 0.005464344999978721
+    "align_seconds": 0.005760221999935311
   },
   "gpu_full": {
     "bp": 200000000,
-    "align_seconds": 0.21985869899998534,
-    "total_seconds": 1.717004203999977,
-    "mbp_per_sec": 909.6751727800106,
+    "align_seconds": 0.21579737099978047,
+    "total_seconds": 1.6960418800000525,
+    "mbp_per_sec": 926.7953500703373,
     "chunk_size": 4000000,
     "hits": 2003
   },
-  "estimated_cpu_full_seconds": 30.238907240000113,
-  "speedup_same_sample": 138.34644060778498,
-  "speedup_full_genome_throughput": 137.5379158411291,
+  "estimated_cpu_full_seconds": 56.007772200000545,
+  "speedup_same_sample": 243.07992035996847,
+  "speedup_full_genome_throughput": 259.538714213796,
   "passed": true
 }

@@ -1,0 +1,33 @@
+{
+  "dask": {
+    "seconds": 2.5099176129999705,
+    "align_seconds": 0.7138737399998263,
+    "bp": 200000000,
+    "chunks": 60,
+    "chunk_size": 4000000,
+    "bp_per_sec": 79683890.40505224,
+    "strands": "+",
+    "kernel": "shared",
+    "workers": 2,
+    "per_worker": {
+      "0": {
+        "gpu": "Tesla T4",
+        "device": 0,
+        "chunks": 22,
+        "bp": 79999780,
+        "seconds": 0.29159642999997004
+      },
+      "1": {
+        "gpu": "Tesla T4",
+        "device": 0,
+        "chunks": 38,
+        "bp": 120000220,
+        "seconds": 0.42227730999985624
+      }
+    }
+  },
+  "hits": 2003,
+  "single_seconds": 2.1413075009999716,
+  "speedup_vs_single": 0.8531385611659903,
+  "outputs_match": true
+}

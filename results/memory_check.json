@@ -13,7 +13,7 @@
   "bp_processed": 3200000000,
   "chunks": 450,
   "hits": 84,
-  "seconds": 13.81,
-  "throughput_mbp_s": 231.8,
-  "host_peak_rss_mb": 468.3
+  "seconds": 14.81,
+  "throughput_mbp_s": 216.0,
+  "host_peak_rss_mb": 469.6
 }
